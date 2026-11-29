@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+
+# Private files - never upload
+.env
+.env.*
+!.env.example
+!.env.production.example
+data/
+PHONE_ACCESS_NOTE.txt
+*.db
+*.sqlite
+*.sqlite3

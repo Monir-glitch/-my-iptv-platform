@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>My IPTV — Admin</title>
+<style>
+:root{--bg:#f4f6fb;--panel:#fff;--panel2:#f8fafc;--text:#172033;--muted:#64748b;--line:#e2e8f0;--accent:#5b5ce2;--accent2:#ececff;--good:#138a55;--bad:#c24141;--shadow:0 8px 30px rgba(30,41,59,.07)}
+[data-theme="dark"]{--bg:#0b1020;--panel:#121a2c;--panel2:#182238;--text:#e8edf7;--muted:#9aa8bf;--line:#29354c;--accent:#9293ff;--accent2:#24294f;--good:#39c98b;--bad:#ff7474;--shadow:0 8px 30px rgba(0,0,0,.22)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,Arial,sans-serif}
+button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:white;font-weight:650}
+button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button.danger{background:#b93838}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);outline:none}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent2)}
+label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin:0 0 5px}
+.shell{display:flex;min-height:100vh}.sidebar{width:245px;background:var(--panel);border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:22px}
+.brand{display:flex;align-items:center;gap:11px;font-size:19px;font-weight:850;letter-spacing:-.5px}.logo{width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#6968f0,#24b8a5);display:grid;place-items:center;color:white;font-weight:900}
+.navtitle{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:1.3px;font-weight:800;margin:8px 10px}
+.nav{display:flex;flex-direction:column;gap:5px}.nav button{background:transparent;color:var(--muted);text-align:left;font-weight:650;padding:10px 12px}.nav button.active,.nav button:hover{background:var(--accent2);color:var(--accent)}
+.main{flex:1;min-width:0}.topbar{height:72px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:3}
+.topright{display:flex;align-items:center;gap:10px}.content{padding:28px;max-width:1450px;margin:auto}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:22px}.heading h1{font-size:25px;margin:0 0 4px;letter-spacing:-.7px}.muted{color:var(--muted)}.small{font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.card{padding:18px}.card .num{font-size:28px;font-weight:850;margin-top:5px}.panel{padding:18px;margin-bottom:18px}.panelhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.panelhead h2{font-size:16px;margin:0}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar .search{max-width:300px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}td{font-size:13px}
+.pill{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:11px;font-weight:750}.pill.good{color:var(--good)}.pill.bad{color:var(--bad)}.actions{display:flex;gap:6px}.actions button{padding:6px 9px;font-size:11px}
+.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.field.full{grid-column:1/-1}.checkrow{display:flex;gap:18px;flex-wrap:wrap}.checkrow label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text);font-size:13px}.checkrow input{width:auto}
+.hidden{display:none!important}.loginwrap{min-height:100vh;display:grid;place-items:center;padding:20px}.login{width:min(420px,100%);padding:28px}.login h1{margin:12px 0 4px}.login .field{margin-top:15px}
+.toast{position:fixed;right:22px;bottom:22px;background:var(--text);color:var(--panel);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);z-index:10;max-width:360px}
+.modalback{position:fixed;inset:0;background:#02061799;display:grid;place-items:center;padding:18px;z-index:8}.modal{width:min(760px,100%);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding:14px;border-radius:12px;border:1px solid var(--line);max-height:280px;overflow:auto}
+.empty{padding:35px;text-align:center;color:var(--muted)}.right{display:flex;gap:8px;align-items:center}
+@media(max-width:950px){.sidebar{width:205px}.cards{grid-template-columns:repeat(2,1fr)}.content{padding:20px}}
+@media(max-width:680px){.shell{display:block}.sidebar{width:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px;gap:10px}.nav{flex-direction:row;overflow:auto}.navtitle{display:none}.nav button{white-space:nowrap}.brand{padding:5px}.topbar{height:60px;padding:0 14px}.content{padding:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:13px}.card .num{font-size:23px}.heading{align-items:center}.heading h1{font-size:21px}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+</style>
+</head>
+<body>
+<div id="loginView" class="loginwrap hidden">
+  <div class="panel login">
+    <div class="brand"><div class="logo">M</div> My IPTV</div>
+    <h1>Welcome back</h1><div class="muted">Sign in to your private playlist manager.</div>
+    <div class="field"><label>USERNAME</label><input id="loginUser" autocomplete="username" value="admin"></div>
+    <div class="field"><label>PASSWORD</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Your admin password"></div>
+    <div class="field"><button style="width:100%" onclick="login()">Sign in</button></div>
+    <div class="small muted" style="margin-top:14px">Initial credentials are configured in your .env file.</div>
+  </div>
+</div>
+<div id="appView" class="shell hidden">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">M</div><span>My IPTV</span></div>
+    <div>
+      <div class="navtitle">Workspace</div>
+      <div class="nav">
+        <button class="active" data-page="dashboard" onclick="showPage('dashboard',this)">▦ &nbsp; Dashboard</button>
+        <button data-page="channels" onclick="showPage('channels',this)">▣ &nbsp; Channels</button>
+        <button data-page="playlists" onclick="showPage('playlists',this)">☷ &nbsp; Playlists</button>
+        <button data-page="tokens" onclick="showPage('tokens',this)">♧ &nbsp; Access Tokens</button>
+      </div>
+    </div>
+    <div>
+      <div class="navtitle">System</div>
+      <div class="nav">
+        <button onclick="downloadCsv()">⇩ &nbsp; Export CSV</button>
+        <button onclick="document.getElementById('csvFile').click()">⇧ &nbsp; Import CSV</button>
+        <input id="csvFile" class="hidden" type="file" accept=".csv" onchange="importCsv(this.files[0])">
+      </div>
+    </div>
+    <div style="margin-top:auto" class="small muted">Private Admin • MVP 0.1</div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div><strong id="topTitle">Dashboard</strong><div class="small muted">Private Global Playlist Management</div></div>
+      <div class="topright"><button class="secondary" onclick="toggleTheme()" title="Toggle theme">◐ Theme</button><button class="secondary" onclick="logout()">Logout</button></div>
+    </header>
+    <div class="content">
+      <section id="page-dashboard">
+        <div class="heading"><div><h1>Dashboard</h1><div class="muted">Your channel library at a glance.</div></div><button onclick="openChannel()">＋ Add Channel</button></div>
+        <div class="cards">
+          <div class="card"><div class="muted small">Total Channels</div><div class="num" id="statTotal">0</div></div>
+          <div class="card"><div class="muted small">Enabled Channels</div><div class="num" id="statEnabled">0</div></div>
+          <div class="card"><div class="muted small">Publishable</div><div class="num" id="statPublish">0</div></div>
+          <div class="card"><div class="muted small">Pending Rights Review</div><div class="num" id="statPending">0</div></div>
+        </div>
+        <div class="panel">
+          <div class="panelhead"><h2>Getting started</h2><span class="pill">Private system</span></div>
+          <p class="muted">Add only channels whose stream URLs you are authorized to use and redistribute. A channel is included in generated M3U files only when it is enabled, rights-verified, and M3U redistribution is allowed.</p>
+          <div class="right"><button class="secondary" onclick="showPage('channels')">Manage channels</button><button onclick="showPage('playlists')">Create private playlist</button></div>
+        </div>
+      </section>
+      <section id="page-channels" class="hidden">
+        <div class="heading"><div><h1>Channels</h1><div class="muted">Manage channel metadata and authorized stream sources.</div></div><button onclick="openChannel()">＋ Add Channel</button></div>
+        <div class="panel">
+          <div class="toolbar"><input class="search" id="searchBox" placeholder="Search channels..." oninput="loadChannels()"><select id="countryFilter" onchange="loadChannels()" style="max-width:190px"><option value="">All countries</option></select><select id="categoryFilter" onchange="loadChannels()" style="max-width:190px"><option value="">All categories</option></select></div>
+          <div class="tablewrap"><table><thead><tr><th>Channel</th><th>Country</th><th>Category</th><th>Status</th><th>Rights</th><th>Actions</th></tr></thead><tbody id="channelRows"></tbody></table></div>
+        </div>
+      </section>
+      <section id="page-playlists" class="hidden">
+        <div class="heading"><div><h1>Playlists</h1><div class="muted">Generate private M3U playlists.</div></div><button onclick="createPlaylist()">＋ New Playlist</button></div>
+        <div id="playlistList"></div>
+        <div class="panel"><div class="panelhead"><h2>Playlist preview</h2><span class="small muted">Only rights-approved channels appear</span></div><pre id="playlistPreview">Select Preview on a playlist.</pre></div>
+      </section>
+      <section id="page-tokens" class="hidden">
+        <div class="heading"><div><h1>Access Tokens</h1><div class="muted">Revoke private playlist links when needed.</div></div></div>
+        <div class="panel"><div class="tablewrap"><table><thead><tr><th>Playlist</th><th>Token Prefix</th><th>Created</th><th>Last Used</th><th>Status</th><th>Action</th></tr></thead><tbody id="tokenRows"></tbody></table></div></div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="modalRoot"></div><div id="toast" class="toast hidden"></div>
+<script>
+let currentPage='dashboard', channelsCache=[], playlistsCache=[];
+const $=id=>document.getElementById(id);
+function toast(msg){$('toast').textContent=msg;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),3500)}
+function api(path,opts={}){return fetch(path,{credentials:'same-origin',...opts,headers:{...(opts.headers||{}),...(opts.body instanceof FormData?{}:{'Content-Type':'application/json'})}}).then(async r=>{let d=r.headers.get('content-type')?.includes('application/json')?await r.json():await r.text();if(!r.ok)throw new Error(d.detail||d||'Request failed');return d})}
+async function init(){try{let me=await api('/api/me');if(me.authenticated){$('appView').classList.remove('hidden');$('loginView').classList.add('hidden');await refreshAll()}else{$('loginView').classList.remove('hidden')}}catch(e){$('loginView').classList.remove('hidden')}}
+async function login(){try{await api('/api/login',{method:'POST',body:JSON.stringify({username:$('loginUser').value,password:$('loginPass').value})});$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');await refreshAll();toast('Signed in successfully')}catch(e){toast(e.message)}}
+async function logout(){await api('/api/logout',{method:'POST'});location.reload()}
+function showPage(page,btn){currentPage=page;['dashboard','channels','playlists','tokens'].forEach(p=>$('page-'+p).classList.toggle('hidden',p!==page));document.querySelectorAll('.nav button[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('topTitle').textContent=page[0].toUpperCase()+page.slice(1);if(page==='channels')loadChannels();if(page==='playlists')loadPlaylists();if(page==='tokens')loadTokens()}
+function toggleTheme(){let root=document.documentElement;let next=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=next;localStorage.setItem('myiptv-theme',next)}
+(function(){document.documentElement.dataset.theme=localStorage.getItem('myiptv-theme')||'dark'})()
+async function refreshAll(){await loadDashboard();await loadChannels();await loadPlaylists();await loadTokens()}
+async function loadDashboard(){let d=await api('/api/dashboard');$('statTotal').textContent=d.total_channels;$('statEnabled').textContent=d.enabled_channels;$('statPublish').textContent=d.publishable_channels;$('statPending').textContent=d.pending_rights}
+async function loadChannels(){try{let q=encodeURIComponent($('searchBox')?.value||''),c=encodeURIComponent($('countryFilter')?.value||''),g=encodeURIComponent($('categoryFilter')?.value||'');channelsCache=await api(`/api/channels?q=${q}&country=${c}&category=${g}`);let rows=$('channelRows');if(!rows)return;rows.innerHTML=channelsCache.map(ch=>`<tr><td><strong>${esc(ch.name)}</strong><div class="small muted">${esc(ch.language||'')}</div></td><td>${esc(ch.country)}</td><td>${esc(ch.category)}</td><td><span class="pill ${ch.enabled?'good':'bad'}">${ch.enabled?'Enabled':'Disabled'}</span></td><td><span class="pill ${ch.rights_verified&&ch.m3u_allowed?'good':'bad'}">${ch.rights_verified&&ch.m3u_allowed?'Approved':'Pending'}</span></td><td><div class="actions"><button class="secondary" onclick="openChannel(${ch.id})">Edit</button><button class="danger" onclick="deleteChannel(${ch.id})">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6" class="empty">No channels yet. Add your first authorized channel.</td></tr>';let meta=await api('/api/meta');fillSelect('countryFilter',meta.countries,'All countries');fillSelect('categoryFilter',meta.categories,'All categories')}catch(e){toast(e.message)}}
+function fillSelect(id,items,first){let el=$(id),old=el.value;el.innerHTML=`<option value="">${first}</option>`+items.map(x=>`<option>${esc(x)}</option>`).join('');el.value=old}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function openChannel(id){let ch=channelsCache.find(x=>x.id===id)||{name:'',country:'Bangladesh',language:'',category:'News',stream_url:'',backup_url:'',logo_url:'',epg_id:'',enabled:1,rights_verified:0,m3u_allowed:0,rights_expiry:''};$('modalRoot').innerHTML=`<div class="modalback" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="panelhead"><h2>${id?'Edit':'Add'} Channel</h2><button class="secondary" onclick="closeModal()">✕</button></div><form id="channelForm" onsubmit="saveChannel(event,${id||'null'})"><div class="formgrid">
+${field('name','Channel Name',ch.name,'text',true)}
+${field('country','Country',ch.country)}
+${field('language','Language',ch.language)}
+${field('category','Category',ch.category)}
+${field('stream_url','Primary Stream URL',ch.stream_url,'url',true,true)}
+${field('backup_url','Backup Stream URL',ch.backup_url,'url',false,true)}
+${field('logo_url','Logo URL',ch.logo_url,'url',false,true)}
+${field('epg_id','EPG ID',ch.epg_id)}
+${field('rights_expiry','Rights Expiry (YYYY-MM-DD)',ch.rights_expiry)}
+<div class="field full checkrow">
+<label><input type="checkbox" name="enabled" ${ch.enabled?'checked':''}> Enabled</label>
+<label><input type="checkbox" name="rights_verified" ${ch.rights_verified?'checked':''}> Rights verified</label>
+<label><input type="checkbox" name="m3u_allowed" ${ch.m3u_allowed?'checked':''}> M3U redistribution allowed</label>
+</div></div><div class="right" style="justify-content:flex-end;margin-top:20px"><button type="button" class="secondary" onclick="closeModal()">Cancel</button><button type="submit">Save Channel</button></div></form></div></div>`}
+function field(name,label,value,type='text',required=false,full=false){return `<div class="field ${full?'full':''}"><label>${label.toUpperCase()}</label><input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${name==='stream_url'?'placeholder="https://provider.example/live.m3u8"':''}></div>`}
+function closeModal(){$('modalRoot').innerHTML=''}
+async function saveChannel(e,id){e.preventDefault();let f=new FormData(e.target),d={};for(let [k,v] of f.entries())d[k]=v;['enabled','rights_verified','m3u_allowed'].forEach(k=>d[k]=e.target.elements[k].checked);try{await api(id?`/api/channels/${id}`:'/api/channels',{method:id?'PUT':'POST',body:JSON.stringify(d)});closeModal();await loadChannels();await loadDashboard();toast('Channel saved')}catch(err){toast(err.message)}}
+async function deleteChannel(id){if(!confirm('Delete this channel?'))return;try{await api('/api/channels/'+id,{method:'DELETE'});await loadChannels();await loadDashboard();toast('Channel deleted')}catch(e){toast(e.message)}}
+async function loadPlaylists(){try{playlistsCache=await api('/api/playlists');$('playlistList').innerHTML=playlistsCache.map(p=>`<div class="panel"><div class="panelhead"><div><h2>${esc(p.name)}</h2><div class="small muted">Slug: ${esc(p.slug)} · ${p.publishable_channels} publishable channels</div></div><div class="right"><button class="secondary" onclick="previewPlaylist(${p.id})">Preview</button><button class="secondary" onclick="downloadPlaylist(${p.id})">Download M3U</button><button onclick="makeToken(${p.id})">Generate Private Link</button></div></div><div id="tokenResult${p.id}"></div></div>`).join('')}catch(e){toast(e.message)}}
+async function createPlaylist(){let name=prompt('Playlist name?');if(!name)return;let slug=prompt('Playlist slug? (e.g. global, bd, sports)',name.toLowerCase().replace(/[^a-z0-9]+/g,'-'));if(!slug)return;let country=prompt('Optional country filter (leave blank for all countries):','');if(country===null)return;let category=prompt('Optional category filter (leave blank for all categories):','');if(category===null)return;try{await api('/api/playlists',{method:'POST',body:JSON.stringify({name,slug,country_filter:country.trim(),category_filter:category.trim()})});await loadPlaylists();toast('Playlist created')}catch(e){toast(e.message)}}
+async function previewPlaylist(id){try{let text=await api(`/api/playlists/${id}/preview`);$('playlistPreview').textContent=text||'#EXTM3U\\n# No rights-approved channels yet.';showPage('playlists')}catch(e){toast(e.message)}}
+function downloadPlaylist(id){window.location.href=`/api/playlists/${id}/download`}
+async function makeToken(id){try{let d=await api(`/api/playlists/${id}/tokens`,{method:'POST'});let url=location.origin+d.playlist_url;$('tokenResult'+id).innerHTML=`<div class="small muted">Copy this private URL now. It is shown only once.</div><pre>${esc(url)}</pre><button class="secondary" onclick="copyText('${esc(url)}')">Copy URL</button>`;await loadTokens()}catch(e){toast(e.message)}}
+async function loadTokens(){try{let rows=await api('/api/tokens');$('tokenRows').innerHTML=rows.map(t=>`<tr><td>${esc(t.playlist_name)}</td><td>${esc(t.token_prefix)}••••</td><td>${esc(t.created_at.slice(0,10))}</td><td>${t.last_used_at?esc(t.last_used_at.slice(0,16)):'—'}</td><td><span class="pill ${t.revoked_at?'bad':'good'}">${t.revoked_at?'Revoked':'Active'}</span></td><td>${t.revoked_at?'—':`<button class="danger" onclick="revokeToken(${t.id})">Revoke</button>`}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No tokens generated.</td></tr>'}catch(e){toast(e.message)}}
+async function revokeToken(id){if(!confirm('Revoke this playlist link?'))return;try{await api(`/api/tokens/${id}/revoke`,{method:'POST'});await loadTokens();toast('Token revoked')}catch(e){toast(e.message)}}
+function copyText(v){navigator.clipboard.writeText(v).then(()=>toast('Copied'))}
+function downloadCsv(){window.location.href='/api/export/channels.csv'}
+async function importCsv(file){if(!file)return;let fd=new FormData();fd.append('file',file);try{let r=await fetch('/api/import/channels.csv',{method:'POST',body:fd,credentials:'same-origin'});let d=await r.json();if(!r.ok)throw new Error(d.detail||'Import failed');toast(`Imported ${d.imported} channels`);await loadChannels();await loadDashboard()}catch(e){toast(e.message)}$('csvFile').value=''}
+init();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+  });
+}
+</script>
+</body></html>
