@@ -56,7 +56,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "ChangeThisStrongPassword123!")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "dev-only-change-me")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 
-app = FastAPI(title="My IPTV Admin API", version="0.1.0")
+app = FastAPI(title="My IPTV Admin API", version="0.2.0")
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
@@ -249,84 +249,6 @@ def clean_url(value: str, required: bool = False) -> str:
     if len(value) > 2048:
         raise HTTPException(status_code=400, detail="URL is too long")
     return value
-
-
-def split_extinf(line: str) -> tuple[dict[str, str], str]:
-    # Split an EXTINF line into attributes and display name, respecting quoted commas.
-    payload = line.split(":", 1)[1] if ":" in line else ""
-    quote = ""
-    comma_at = -1
-    for index, char in enumerate(payload):
-        if char in ("'", '"'):
-            if not quote:
-                quote = char
-            elif quote == char:
-                quote = ""
-        elif char == "," and not quote:
-            comma_at = index
-            break
-    if comma_at >= 0:
-        attribute_text = payload[:comma_at]
-        display_name = payload[comma_at + 1:].strip()
-    else:
-        attribute_text = payload
-        display_name = ""
-
-    attributes = {}
-    pattern = re.compile(r"([A-Za-z0-9_-]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s,]+))")
-    for match in pattern.finditer(attribute_text):
-        attributes[match.group(1).lower()] = (
-            match.group(2) if match.group(2) is not None
-            else match.group(3) if match.group(3) is not None
-            else match.group(4) or ""
-        ).strip()
-    return attributes, display_name
-
-
-def parse_m3u_entries(content: str) -> tuple[list[dict[str, str]], int]:
-    # Read standard M3U channel entries and ignore comments/HLS segment lines.
-    entries: list[dict[str, str]] = []
-    malformed = 0
-    pending_extinf = ""
-    pending_group = ""
-
-    for raw_line in content.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw_line.strip()
-        if not line:
-            continue
-        if line.upper().startswith("#EXTINF:"):
-            pending_extinf = line
-            pending_group = ""
-            continue
-        if line.upper().startswith("#EXTGRP:"):
-            pending_group = line.split(":", 1)[1].strip()
-            continue
-        if line.startswith("#"):
-            continue
-        if not pending_extinf:
-            continue
-
-        attributes, display_name = split_extinf(pending_extinf)
-        name = attributes.get("tvg-name") or display_name
-        if not name:
-            malformed += 1
-            pending_extinf = ""
-            pending_group = ""
-            continue
-
-        entries.append({
-            "name": name[:250],
-            "country": attributes.get("tvg-country") or attributes.get("country") or "International",
-            "language": attributes.get("tvg-language") or attributes.get("language") or "",
-            "category": attributes.get("group-title") or pending_group or "General",
-            "stream_url": line,
-            "logo_url": attributes.get("tvg-logo") or "",
-            "epg_id": attributes.get("tvg-id") or "",
-        })
-        pending_extinf = ""
-        pending_group = ""
-
-    return entries, malformed
 
 
 def channel_dict(row: Any) -> dict:
@@ -684,6 +606,134 @@ def export_csv(_=Depends(require_admin)):
     )
 
 
+def _split_extinf(line: str) -> tuple[str, str]:
+    """Split #EXTINF metadata from display title at the first unquoted comma."""
+    quoted = False
+    escaped = False
+    for i, char in enumerate(line):
+        if char == '"' and not escaped:
+            quoted = not quoted
+        if char == "," and not quoted:
+            return line[:i], line[i + 1:].strip()
+        escaped = (char == "\\" and not escaped)
+        if char != "\\":
+            escaped = False
+    return line, ""
+
+
+def _parse_extinf_attributes(header: str) -> dict[str, str]:
+    # Handles quoted values with spaces and both quote styles.
+    pattern = r"([A-Za-z0-9_-]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')"
+    return {m.group(1).lower(): (m.group(2) if m.group(2) is not None else m.group(3))
+            for m in re.finditer(pattern, header)}
+
+
+def parse_m3u(text: str) -> list[dict[str, str]]:
+    """Parse standard M3U/M3U8 EXTINF entries; ignore unrelated directives."""
+    lines = [line.strip().lstrip("\ufeff") for line in text.replace("\r", "").split("\n")]
+    if not any(line.upper().startswith("#EXTM3U") for line in lines[:5]):
+        raise HTTPException(status_code=400, detail="Invalid M3U file: #EXTM3U header not found")
+
+    entries: list[dict[str, str]] = []
+    current: dict[str, str] | None = None
+    pending_group = ""
+    for line in lines:
+        if not line:
+            continue
+        upper = line.upper()
+        if upper.startswith("#EXTGRP:"):
+            pending_group = line.split(":", 1)[1].strip()
+            continue
+        if upper.startswith("#EXTINF:"):
+            header, display_name = _split_extinf(line)
+            attrs = _parse_extinf_attributes(header)
+            name = display_name or attrs.get("tvg-name", "")
+            current = {
+                "name": name.strip(),
+                "country": attrs.get("tvg-country", attrs.get("country", "International")).strip() or "International",
+                "language": attrs.get("tvg-language", attrs.get("language", "")).strip(),
+                "category": attrs.get("group-title", pending_group or "General").strip() or "General",
+                "stream_url": "",
+                "logo_url": attrs.get("tvg-logo", "").strip(),
+                "epg_id": attrs.get("tvg-id", "").strip(),
+            }
+            pending_group = ""
+            continue
+        if line.startswith("#"):
+            continue
+        # The first non-comment line after EXTINF is the stream URL.
+        if current is not None and not current["stream_url"]:
+            current["stream_url"] = line
+            if current["name"] and current["stream_url"]:
+                entries.append(current)
+            current = None
+    return entries
+
+
+@app.post("/api/import/channels.m3u")
+async def import_m3u(file: UploadFile = File(...), _=Depends(require_admin)):
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".m3u", ".m3u8")):
+        raise HTTPException(status_code=400, detail="Upload an .m3u or .m3u8 file")
+    raw = await file.read(5_000_001)
+    if len(raw) > 5_000_000:
+        raise HTTPException(status_code=413, detail="M3U file is too large (5 MB maximum)")
+    try:
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            content = raw.decode("utf-16")
+        else:
+            content = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="M3U file must be UTF-8 or UTF-16 encoded")
+
+    entries = parse_m3u(content)
+    if not entries:
+        raise HTTPException(status_code=400, detail="No valid channel entries found in this M3U file")
+    if len(entries) > 5000:
+        raise HTTPException(status_code=413, detail="M3U contains too many entries (5,000 maximum)")
+
+    imported = skipped = invalid = 0
+    stamp = now_iso()
+    with db() as conn:
+        existing = {r["stream_url"] for r in conn.execute("SELECT stream_url FROM channels").fetchall()}
+        seen = set()
+        for item in entries:
+            name = item["name"].strip()
+            url = item["stream_url"].strip()
+            if not name or not url:
+                invalid += 1
+                continue
+            try:
+                url = clean_url(url, required=True)
+                logo_url = clean_url(item.get("logo_url", ""))
+            except HTTPException:
+                invalid += 1
+                continue
+            if url in existing or url in seen:
+                skipped += 1
+                continue
+            conn.execute("""
+                INSERT INTO channels
+                (name,country,language,category,stream_url,backup_url,logo_url,epg_id,
+                 enabled,rights_verified,m3u_allowed,rights_expiry,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """, (
+                name[:200], item.get("country", "International")[:100],
+                item.get("language", "")[:100], item.get("category", "General")[:150],
+                url, "", logo_url, item.get("epg_id", "")[:200],
+                1, 0, 0, "", stamp, stamp
+            ))
+            seen.add(url)
+            imported += 1
+    return {
+        "ok": True,
+        "imported": imported,
+        "skipped_duplicates": skipped,
+        "skipped_invalid": invalid,
+        "message": "Imported channels are not rights-approved. Review rights and M3U redistribution permission before publishing."
+    }
+
+
 @app.post("/api/import/channels.csv")
 async def import_csv(file: UploadFile = File(...), _=Depends(require_admin)):
     if not file.filename.lower().endswith(".csv"):
@@ -725,86 +775,6 @@ async def import_csv(file: UploadFile = File(...), _=Depends(require_admin)):
         return {"ok": True, "imported": imported}
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded")
-
-
-@app.post("/api/import/channels.m3u")
-async def import_m3u(file: UploadFile = File(...), _=Depends(require_admin)):
-    filename = (file.filename or "").lower()
-    if not filename.endswith((".m3u", ".m3u8", ".txt")):
-        raise HTTPException(status_code=400, detail="Upload an .m3u or .m3u8 playlist file")
-    raw = await file.read()
-    if len(raw) > 5_000_000:
-        raise HTTPException(status_code=413, detail="M3U file is too large (5 MB maximum)")
-    try:
-        content = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        try:
-            content = raw.decode("latin-1")
-        except UnicodeDecodeError:
-            raise HTTPException(status_code=400, detail="Could not read this playlist file")
-
-    entries, malformed = parse_m3u_entries(content)
-    if not entries:
-        raise HTTPException(
-            status_code=400,
-            detail="No channel entries found. Please upload a channel playlist containing #EXTINF lines."
-        )
-    if len(entries) > 10000:
-        raise HTTPException(status_code=413, detail="Playlist contains too many entries (10,000 maximum)")
-
-    imported = 0
-    invalid_urls = 0
-    duplicates = 0
-    stamp = now_iso()
-    with db() as conn:
-        existing_urls = {
-            row["stream_url"] for row in conn.execute("SELECT stream_url FROM channels").fetchall()
-        }
-        seen_urls = set()
-        for entry in entries:
-            try:
-                stream_url = clean_url(entry["stream_url"], required=True)
-            except HTTPException:
-                invalid_urls += 1
-                continue
-
-            if stream_url in existing_urls or stream_url in seen_urls:
-                duplicates += 1
-                continue
-
-            logo_url = ""
-            if entry["logo_url"]:
-                try:
-                    logo_url = clean_url(entry["logo_url"])
-                except HTTPException:
-                    logo_url = ""
-
-            conn.execute("""
-                INSERT INTO channels
-                (name,country,language,category,stream_url,backup_url,logo_url,epg_id,
-                 enabled,rights_verified,m3u_allowed,rights_expiry,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """, (
-                entry["name"].strip(),
-                entry["country"].strip() or "International",
-                entry["language"].strip(),
-                entry["category"].strip() or "General",
-                stream_url, "", logo_url, entry["epg_id"].strip(),
-                1, 0, 0, "", stamp, stamp
-            ))
-            seen_urls.add(stream_url)
-            imported += 1
-
-    return {
-        "ok": True,
-        "found": len(entries),
-        "imported": imported,
-        "duplicates": duplicates,
-        "invalid_urls": invalid_urls,
-        "malformed": malformed,
-        "skipped": duplicates + invalid_urls + malformed,
-        "rights_review_required": True,
-    }
 
 
 @app.get("/api/playlists/{playlist_id}/download")
