@@ -25,7 +25,7 @@ label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin:0 0
 .navtitle{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:1.3px;font-weight:800;margin:8px 10px}
 .nav{display:flex;flex-direction:column;gap:5px}.nav button{background:transparent;color:var(--muted);text-align:left;font-weight:650;padding:10px 12px}.nav button.active,.nav button:hover{background:var(--accent2);color:var(--accent)}
 .main{flex:1;min-width:0}.topbar{height:72px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:3}
-.topright{display:flex;align-items:center;gap:10px}.content{padding:28px;max-width:1450px;margin:auto}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:22px}.heading h1{font-size:25px;margin:0 0 4px;letter-spacing:-.7px}.heading-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.muted{color:var(--muted)}.small{font-size:12px}
+.topright{display:flex;align-items:center;gap:10px}.content{padding:28px;max-width:1450px;margin:auto}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:22px}.heading h1{font-size:25px;margin:0 0 4px;letter-spacing:-.7px}.muted{color:var(--muted)}.small{font-size:12px}
 .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
 .card{padding:18px}.card .num{font-size:28px;font-weight:850;margin-top:5px}.panel{padding:18px;margin-bottom:18px}.panelhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.panelhead h2{font-size:16px;margin:0}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar .search{max-width:300px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}td{font-size:13px}
@@ -37,7 +37,28 @@ label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin:0 0
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding:14px;border-radius:12px;border:1px solid var(--line);max-height:280px;overflow:auto}
 .empty{padding:35px;text-align:center;color:var(--muted)}.right{display:flex;gap:8px;align-items:center}
 @media(max-width:950px){.sidebar{width:205px}.cards{grid-template-columns:repeat(2,1fr)}.content{padding:20px}}
-@media(max-width:680px){.heading{align-items:flex-start;flex-wrap:wrap}.heading-actions{width:100%;justify-content:flex-start}.shell{display:block}.sidebar{width:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px;gap:10px}.nav{flex-direction:row;overflow:auto}.navtitle{display:none}.nav button{white-space:nowrap}.brand{padding:5px}.topbar{height:60px;padding:0 14px}.content{padding:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:13px}.card .num{font-size:23px}.heading{align-items:center}.heading h1{font-size:21px}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+@media(max-width:680px){.shell{display:block}.sidebar{width:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px;gap:10px}.nav{flex-direction:row;overflow:auto}.navtitle{display:none}.nav button{white-space:nowrap}.brand{padding:5px}.topbar{height:60px;padding:0 14px}.content{padding:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:13px}.card .num{font-size:23px}.heading{align-items:center}.heading h1{font-size:21px}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+
+/* Mobile channel management: convert the wide data table into readable cards. */
+@media(max-width:680px){
+  #page-channels .tablewrap{overflow:visible}
+  #page-channels table{width:100%;min-width:0;border-collapse:separate;border-spacing:0}
+  #page-channels thead{display:none}
+  #page-channels tbody{display:grid;gap:12px}
+  #page-channels .channel-row{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;padding:12px 14px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  #page-channels .channel-row td{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:0;padding:10px 0;border-bottom:1px solid var(--line);white-space:normal;overflow-wrap:anywhere;font-size:13px}
+  #page-channels .channel-row td::before{content:attr(data-label);font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+  #page-channels .channel-row td:first-child{grid-column:1/-1;padding-top:4px}
+  #page-channels .channel-row td:first-child strong{font-size:15px;line-height:1.35}
+  #page-channels .channel-row td:last-child{grid-column:1/-1;border-bottom:0;padding-bottom:2px}
+  #page-channels .channel-row .actions{display:flex;width:100%;gap:9px}
+  #page-channels .channel-row .actions button{flex:1;min-height:38px;font-size:12px}
+  #page-channels .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #page-channels .toolbar input,#page-channels .toolbar select{width:100%;max-width:none!important;min-width:0}
+  #page-channels .toolbar .search{grid-column:1/-1}
+  #page-channels .panel{padding:13px}
+  #page-channels .panelhead{align-items:flex-start;flex-wrap:wrap}
+}
 </style>
 </head>
 <body>
@@ -68,9 +89,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding
       <div class="nav">
         <button onclick="downloadCsv()">⇩ &nbsp; Export CSV</button>
         <button onclick="document.getElementById('csvFile').click()">⇧ &nbsp; Import CSV</button>
-        <button onclick="openM3UImport()">⇧ &nbsp; Import M3U</button>
         <input id="csvFile" class="hidden" type="file" accept=".csv" onchange="importCsv(this.files[0])">
-        <input id="m3uFile" class="hidden" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl" onchange="importM3U(this.files[0])">
       </div>
     </div>
     <div style="margin-top:auto" class="small muted">Private Admin • MVP 0.1</div>
@@ -82,7 +101,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding
     </header>
     <div class="content">
       <section id="page-dashboard">
-        <div class="heading"><div><h1>Dashboard</h1><div class="muted">Your channel library at a glance.</div></div><div class="heading-actions"><button class="secondary" onclick="openM3UImport()">⇧ Import M3U</button><button onclick="openChannel()">＋ Add Channel</button></div></div>
+        <div class="heading"><div><h1>Dashboard</h1><div class="muted">Your channel library at a glance.</div></div><button onclick="openChannel()">＋ Add Channel</button></div>
         <div class="cards">
           <div class="card"><div class="muted small">Total Channels</div><div class="num" id="statTotal">0</div></div>
           <div class="card"><div class="muted small">Enabled Channels</div><div class="num" id="statEnabled">0</div></div>
@@ -96,7 +115,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding
         </div>
       </section>
       <section id="page-channels" class="hidden">
-        <div class="heading"><div><h1>Channels</h1><div class="muted">Manage channel metadata and authorized stream sources.</div></div><div class="heading-actions"><button class="secondary" onclick="openM3UImport()">⇧ Import M3U</button><button onclick="openChannel()">＋ Add Channel</button></div></div>
+        <div class="heading"><div><h1>Channels</h1><div class="muted">Manage channel metadata and authorized stream sources.</div></div><button onclick="openChannel()">＋ Add Channel</button></div>
         <div class="panel">
           <div class="toolbar"><input class="search" id="searchBox" placeholder="Search channels..." oninput="loadChannels()"><select id="countryFilter" onchange="loadChannels()" style="max-width:190px"><option value="">All countries</option></select><select id="categoryFilter" onchange="loadChannels()" style="max-width:190px"><option value="">All categories</option></select></div>
           <div class="tablewrap"><table><thead><tr><th>Channel</th><th>Country</th><th>Category</th><th>Status</th><th>Rights</th><th>Actions</th></tr></thead><tbody id="channelRows"></tbody></table></div>
@@ -128,7 +147,7 @@ function toggleTheme(){let root=document.documentElement;let next=root.dataset.t
 (function(){document.documentElement.dataset.theme=localStorage.getItem('myiptv-theme')||'dark'})()
 async function refreshAll(){await loadDashboard();await loadChannels();await loadPlaylists();await loadTokens()}
 async function loadDashboard(){let d=await api('/api/dashboard');$('statTotal').textContent=d.total_channels;$('statEnabled').textContent=d.enabled_channels;$('statPublish').textContent=d.publishable_channels;$('statPending').textContent=d.pending_rights}
-async function loadChannels(){try{let q=encodeURIComponent($('searchBox')?.value||''),c=encodeURIComponent($('countryFilter')?.value||''),g=encodeURIComponent($('categoryFilter')?.value||'');channelsCache=await api(`/api/channels?q=${q}&country=${c}&category=${g}`);let rows=$('channelRows');if(!rows)return;rows.innerHTML=channelsCache.map(ch=>`<tr><td><strong>${esc(ch.name)}</strong><div class="small muted">${esc(ch.language||'')}</div></td><td>${esc(ch.country)}</td><td>${esc(ch.category)}</td><td><span class="pill ${ch.enabled?'good':'bad'}">${ch.enabled?'Enabled':'Disabled'}</span></td><td><span class="pill ${ch.rights_verified&&ch.m3u_allowed?'good':'bad'}">${ch.rights_verified&&ch.m3u_allowed?'Approved':'Pending'}</span></td><td><div class="actions"><button class="secondary" onclick="openChannel(${ch.id})">Edit</button><button class="danger" onclick="deleteChannel(${ch.id})">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6" class="empty">No channels yet. Add your first authorized channel.</td></tr>';let meta=await api('/api/meta');fillSelect('countryFilter',meta.countries,'All countries');fillSelect('categoryFilter',meta.categories,'All categories')}catch(e){toast(e.message)}}
+async function loadChannels(){try{let q=encodeURIComponent($('searchBox')?.value||''),c=encodeURIComponent($('countryFilter')?.value||''),g=encodeURIComponent($('categoryFilter')?.value||'');channelsCache=await api(`/api/channels?q=${q}&country=${c}&category=${g}`);let rows=$('channelRows');if(!rows)return;rows.innerHTML=channelsCache.map(ch=>`<tr class="channel-row"><td data-label="Channel"><strong>${esc(ch.name)}</strong><div class="small muted">${esc(ch.language||'')}</div></td><td data-label="Country">${esc(ch.country)}</td><td data-label="Category">${esc(ch.category)}</td><td data-label="Status"><span class="pill ${ch.enabled?'good':'bad'}">${ch.enabled?'Enabled':'Disabled'}</span></td><td data-label="Rights"><span class="pill ${ch.rights_verified&&ch.m3u_allowed?'good':'bad'}">${ch.rights_verified&&ch.m3u_allowed?'Approved':'Pending'}</span></td><td data-label="Actions"><div class="actions"><button class="secondary" onclick="openChannel(${ch.id})">Edit</button><button class="danger" onclick="deleteChannel(${ch.id})">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6" class="empty">No channels yet. Add your first authorized channel.</td></tr>';let meta=await api('/api/meta');fillSelect('countryFilter',meta.countries,'All countries');fillSelect('categoryFilter',meta.categories,'All categories')}catch(e){toast(e.message)}}
 function fillSelect(id,items,first){let el=$(id),old=el.value;el.innerHTML=`<option value="">${first}</option>`+items.map(x=>`<option>${esc(x)}</option>`).join('');el.value=old}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openChannel(id){let ch=channelsCache.find(x=>x.id===id)||{name:'',country:'Bangladesh',language:'',category:'News',stream_url:'',backup_url:'',logo_url:'',epg_id:'',enabled:1,rights_verified:0,m3u_allowed:0,rights_expiry:''};$('modalRoot').innerHTML=`<div class="modalback" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="panelhead"><h2>${id?'Edit':'Add'} Channel</h2><button class="secondary" onclick="closeModal()">✕</button></div><form id="channelForm" onsubmit="saveChannel(event,${id||'null'})"><div class="formgrid">
@@ -160,23 +179,6 @@ async function revokeToken(id){if(!confirm('Revoke this playlist link?'))return;
 function copyText(v){navigator.clipboard.writeText(v).then(()=>toast('Copied'))}
 function downloadCsv(){window.location.href='/api/export/channels.csv'}
 async function importCsv(file){if(!file)return;let fd=new FormData();fd.append('file',file);try{let r=await fetch('/api/import/channels.csv',{method:'POST',body:fd,credentials:'same-origin'});let d=await r.json();if(!r.ok)throw new Error(d.detail||'Import failed');toast(`Imported ${d.imported} channels`);await loadChannels();await loadDashboard()}catch(e){toast(e.message)}$('csvFile').value=''}
-function openM3UImport(){$('m3uFile').click()}
-async function importM3U(file){
-  if(!file)return;
-  const confirmed=confirm(`Import channels from "${file.name}"? Channels will be added, but rights will remain unverified until you review them.`);
-  if(!confirmed){$('m3uFile').value='';return}
-  const fd=new FormData();fd.append('file',file);
-  try{
-    const r=await fetch('/api/import/channels.m3u',{method:'POST',body:fd,credentials:'same-origin'});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.detail||'M3U import failed');
-    await loadChannels();await loadDashboard();
-    if(currentPage!=='channels')showPage('channels');
-    toast(`Imported ${d.imported} channels. Skipped: ${d.skipped}. Review channel rights before publishing.`);
-  }catch(e){toast(e.message)}
-  $('m3uFile').value='';
-}
-
 init();
 </script>
 <script>
