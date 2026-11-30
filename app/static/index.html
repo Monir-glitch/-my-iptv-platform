@@ -39,26 +39,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding
 @media(max-width:950px){.sidebar{width:205px}.cards{grid-template-columns:repeat(2,1fr)}.content{padding:20px}}
 @media(max-width:680px){.shell{display:block}.sidebar{width:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px;gap:10px}.nav{flex-direction:row;overflow:auto}.navtitle{display:none}.nav button{white-space:nowrap}.brand{padding:5px}.topbar{height:60px;padding:0 14px}.content{padding:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:13px}.card .num{font-size:23px}.heading{align-items:center}.heading h1{font-size:21px}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}}
 
-/* Mobile channel management: convert the wide data table into readable cards. */
+/* Mobile channel list: convert wide table rows into readable cards. */
 @media(max-width:680px){
   #page-channels .tablewrap{overflow:visible}
-  #page-channels table{width:100%;min-width:0;border-collapse:separate;border-spacing:0}
+  #page-channels table{width:100%;min-width:0;border-collapse:separate;border-spacing:0 10px}
   #page-channels thead{display:none}
-  #page-channels tbody{display:grid;gap:12px}
-  #page-channels .channel-row{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;padding:12px 14px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
-  #page-channels .channel-row td{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:0;padding:10px 0;border-bottom:1px solid var(--line);white-space:normal;overflow-wrap:anywhere;font-size:13px}
-  #page-channels .channel-row td::before{content:attr(data-label);font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
-  #page-channels .channel-row td:first-child{grid-column:1/-1;padding-top:4px}
-  #page-channels .channel-row td:first-child strong{font-size:15px;line-height:1.35}
-  #page-channels .channel-row td:last-child{grid-column:1/-1;border-bottom:0;padding-bottom:2px}
-  #page-channels .channel-row .actions{display:flex;width:100%;gap:9px}
-  #page-channels .channel-row .actions button{flex:1;min-height:38px;font-size:12px}
+  #page-channels tbody{display:grid;gap:10px}
+  #page-channels .channel-row{display:block;background:var(--panel2);border:1px solid var(--line);border-radius:13px;overflow:hidden}
+  #page-channels .channel-row td{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;white-space:normal;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+  #page-channels .channel-row td:before{content:attr(data-label);flex:0 0 84px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.45px;text-transform:uppercase}
+  #page-channels .channel-row td:first-child{display:block;padding-top:13px}
+  #page-channels .channel-row td:first-child:before{display:block;margin-bottom:4px}
+  #page-channels .channel-row td:last-child{border-bottom:0}
+  #page-channels .channel-row td .actions{justify-content:flex-end;flex-wrap:wrap}
+  #page-channels .channel-row td .actions button{font-size:12px;padding:7px 10px}
+  #page-channels .heading{align-items:flex-start;flex-wrap:wrap}
+  #page-channels .heading>.right{width:100%;flex-wrap:wrap}
+  #page-channels .heading>.right button{flex:1 1 130px}
   #page-channels .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  #page-channels .toolbar input,#page-channels .toolbar select{width:100%;max-width:none!important;min-width:0}
-  #page-channels .toolbar .search{grid-column:1/-1}
-  #page-channels .panel{padding:13px}
-  #page-channels .panelhead{align-items:flex-start;flex-wrap:wrap}
+  #page-channels .toolbar .search{grid-column:1/-1;max-width:none}
+  #page-channels .toolbar select{max-width:none!important;min-width:0}
 }
+
 </style>
 </head>
 <body>
@@ -89,7 +91,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding
       <div class="nav">
         <button onclick="downloadCsv()">⇩ &nbsp; Export CSV</button>
         <button onclick="document.getElementById('csvFile').click()">⇧ &nbsp; Import CSV</button>
+        <button onclick="document.getElementById('m3uFile').click()">⇧ &nbsp; Import M3U</button>
         <input id="csvFile" class="hidden" type="file" accept=".csv" onchange="importCsv(this.files[0])">
+        <input id="m3uFile" class="hidden" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl" onchange="importM3u(this.files[0])">
       </div>
     </div>
     <div style="margin-top:auto" class="small muted">Private Admin • MVP 0.1</div>
@@ -115,7 +119,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);padding
         </div>
       </section>
       <section id="page-channels" class="hidden">
-        <div class="heading"><div><h1>Channels</h1><div class="muted">Manage channel metadata and authorized stream sources.</div></div><button onclick="openChannel()">＋ Add Channel</button></div>
+        <div class="heading"><div><h1>Channels</h1><div class="muted">Manage channel metadata and authorized stream sources.</div></div><div class="right"><button class="secondary" onclick="document.getElementById('m3uFile').click()">⇧ Import M3U</button><button onclick="openChannel()">＋ Add Channel</button></div></div>
         <div class="panel">
           <div class="toolbar"><input class="search" id="searchBox" placeholder="Search channels..." oninput="loadChannels()"><select id="countryFilter" onchange="loadChannels()" style="max-width:190px"><option value="">All countries</option></select><select id="categoryFilter" onchange="loadChannels()" style="max-width:190px"><option value="">All categories</option></select></div>
           <div class="tablewrap"><table><thead><tr><th>Channel</th><th>Country</th><th>Category</th><th>Status</th><th>Rights</th><th>Actions</th></tr></thead><tbody id="channelRows"></tbody></table></div>
@@ -179,6 +183,7 @@ async function revokeToken(id){if(!confirm('Revoke this playlist link?'))return;
 function copyText(v){navigator.clipboard.writeText(v).then(()=>toast('Copied'))}
 function downloadCsv(){window.location.href='/api/export/channels.csv'}
 async function importCsv(file){if(!file)return;let fd=new FormData();fd.append('file',file);try{let r=await fetch('/api/import/channels.csv',{method:'POST',body:fd,credentials:'same-origin'});let d=await r.json();if(!r.ok)throw new Error(d.detail||'Import failed');toast(`Imported ${d.imported} channels`);await loadChannels();await loadDashboard()}catch(e){toast(e.message)}$('csvFile').value=''}
+async function importM3u(file){if(!file)return;let fd=new FormData();fd.append('file',file);try{let r=await fetch('/api/import/channels.m3u',{method:'POST',body:fd,credentials:'same-origin'});let d=await r.json();if(!r.ok)throw new Error(d.detail||'M3U import failed');toast(`Imported ${d.imported}; duplicates ${d.skipped_duplicates}; invalid ${d.skipped_invalid}`);await loadChannels();await loadDashboard()}catch(e){toast(e.message)}$('m3uFile').value=''}
 init();
 </script>
 <script>
