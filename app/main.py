@@ -8,7 +8,7 @@ import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional, Any
 from urllib.parse import urlparse
@@ -55,6 +55,13 @@ ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "ChangeThisStrongPassword123!")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "dev-only-change-me")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+
+# Refuse an insecure public HTTPS configuration instead of silently using demo secrets.
+if COOKIE_SECURE:
+    if ADMIN_PASSWORD == "ChangeThisStrongPassword123!" or len(ADMIN_PASSWORD) < 14:
+        raise RuntimeError("Set a unique ADMIN_PASSWORD (at least 14 characters) before production deployment")
+    if SESSION_SECRET == "dev-only-change-me" or len(SESSION_SECRET) < 64:
+        raise RuntimeError("Set SESSION_SECRET to at least 64 random characters before production deployment")
 
 app = FastAPI(title="My IPTV Admin API", version="0.2.0")
 app.add_middleware(
@@ -792,3 +799,405 @@ def download_playlist(playlist_id: int, country: str = "", category: str = "", _
         media_type="audio/x-mpegurl",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
+
+
+# ---------------------------------------------------------------------------
+# Customer accounts, monthly subscriptions, and manual bKash/Nagad payments
+# ---------------------------------------------------------------------------
+
+def customer_password_hash(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 240_000
+    ).hex()
+
+
+def init_customer_db() -> None:
+    if USE_POSTGRES:
+        schema = """
+        CREATE TABLE IF NOT EXISTS customers (
+            id BIGSERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            phone TEXT NOT NULL UNIQUE,
+            email TEXT NOT NULL DEFAULT '',
+            password_salt TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            subscription_expires_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS customer_payments (
+            id BIGSERIAL PRIMARY KEY,
+            customer_id BIGINT NOT NULL,
+            method TEXT NOT NULL,
+            amount_bdt INTEGER NOT NULL,
+            transaction_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            admin_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS customer_playlist_tokens (
+            id BIGSERIAL PRIMARY KEY,
+            customer_id BIGINT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            revoked_at TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE
+        );
+        """
+    else:
+        schema = """
+        CREATE TABLE IF NOT EXISTS customers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            phone TEXT NOT NULL UNIQUE,
+            email TEXT NOT NULL DEFAULT '',
+            password_salt TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            subscription_expires_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS customer_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id INTEGER NOT NULL,
+            method TEXT NOT NULL,
+            amount_bdt INTEGER NOT NULL,
+            transaction_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            admin_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS customer_playlist_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            revoked_at TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE CASCADE
+        );
+        """
+    with db() as conn:
+        for statement in schema.split(";"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_customer_payments_status ON customer_payments(status)"
+        )
+        # Prevent the same provider transaction from being submitted more than once.
+        # Never delete legacy payment records automatically if duplicates already exist.
+        duplicate_tx = conn.execute(
+            "SELECT method,transaction_id FROM customer_payments "
+            "GROUP BY method,transaction_id HAVING COUNT(*)>1 LIMIT 1"
+        ).fetchone()
+        if duplicate_tx:
+            import logging
+            logging.getLogger(__name__).error(
+                "Legacy duplicate payment transaction IDs exist; resolve them before "
+                "the database-level unique index can be enabled."
+            )
+        else:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_payment_method_txid "
+                "ON customer_payments(method, transaction_id)"
+            )
+
+
+init_customer_db()
+
+
+def require_customer(request: Request):
+    customer_id = request.session.get("customer_id")
+    if not customer_id:
+        raise HTTPException(status_code=401, detail="Customer login required")
+    with db() as conn:
+        customer = conn.execute(
+            "SELECT * FROM customers WHERE id=?", (customer_id,)
+        ).fetchone()
+    if not customer:
+        request.session.pop("customer_id", None)
+        raise HTTPException(status_code=401, detail="Customer account not found")
+    return customer
+
+
+def customer_is_active(customer: Any) -> bool:
+    expiry = str(customer["subscription_expires_at"] or "")
+    return bool(expiry and expiry > now_iso())
+
+
+def public_customer_data(customer: Any) -> dict:
+    return {
+        "id": customer["id"],
+        "name": customer["name"],
+        "phone": customer["phone"],
+        "email": customer["email"],
+        "subscription_expires_at": customer["subscription_expires_at"],
+        "subscription_active": customer_is_active(customer),
+    }
+
+
+@app.post("/api/customer/register")
+async def customer_register(request: Request):
+    data = await request.json()
+    name = str(data.get("name", "")).strip()
+    phone = re.sub(r"\s+", "", str(data.get("phone", "")))
+    email = str(data.get("email", "")).strip().lower()
+    password = str(data.get("password", ""))
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Enter your full name")
+    if not re.fullmatch(r"\+?[0-9]{10,15}", phone):
+        raise HTTPException(status_code=400, detail="Enter a valid phone number")
+    if len(password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    salt = secrets.token_hex(16)
+    with db() as conn:
+        try:
+            cur = conn.execute(
+                """INSERT INTO customers
+                   (name,phone,email,password_salt,password_hash,created_at)
+                   VALUES(?,?,?,?,?,?) RETURNING id""",
+                (name, phone, email, salt, customer_password_hash(password, salt), now_iso()),
+            )
+            customer_id = cur.fetchone()["id"]
+        except DB_INTEGRITY_ERRORS:
+            raise HTTPException(status_code=409, detail="This phone number is already registered")
+        customer = conn.execute("SELECT * FROM customers WHERE id=?", (customer_id,)).fetchone()
+    request.session.pop("admin", None)
+    request.session["customer_id"] = customer_id
+    request.session["customer_phone"] = phone
+    return {"ok": True, "customer": public_customer_data(customer)}
+
+
+@app.post("/api/customer/login")
+async def customer_login(request: Request):
+    data = await request.json()
+    phone = re.sub(r"\s+", "", str(data.get("phone", "")))
+    password = str(data.get("password", ""))
+    with db() as conn:
+        customer = conn.execute("SELECT * FROM customers WHERE phone=?", (phone,)).fetchone()
+    if not customer or not secrets.compare_digest(
+        customer_password_hash(password, customer["password_salt"]),
+        customer["password_hash"],
+    ):
+        raise HTTPException(status_code=401, detail="Incorrect phone number or password")
+    request.session.pop("admin", None)
+    request.session["customer_id"] = customer["id"]
+    request.session["customer_phone"] = phone
+    return {"ok": True, "customer": public_customer_data(customer)}
+
+
+@app.post("/api/customer/logout")
+def customer_logout(request: Request):
+    request.session.pop("customer_id", None)
+    request.session.pop("customer_phone", None)
+    return {"ok": True}
+
+
+@app.get("/api/customer/me")
+def customer_me(customer=Depends(require_customer)):
+    return public_customer_data(customer)
+
+
+@app.get("/api/customer/payments")
+def customer_payment_history(customer=Depends(require_customer)):
+    with db() as conn:
+        rows = conn.execute(
+            """SELECT id,method,amount_bdt,transaction_id,status,admin_note,created_at,reviewed_at
+               FROM customer_payments WHERE customer_id=? ORDER BY id DESC""",
+            (customer["id"],),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/customer/payments")
+async def customer_submit_payment(request: Request, customer=Depends(require_customer)):
+    data = await request.json()
+    method = str(data.get("method", "")).strip().lower()
+    transaction_id = str(data.get("transaction_id", "")).strip()
+    try:
+        amount = int(data.get("amount_bdt", 0))
+    except (TypeError, ValueError):
+        amount = 0
+    if method not in ("bkash", "nagad"):
+        raise HTTPException(status_code=400, detail="Choose bKash or Nagad")
+    if amount <= 0 or amount > 1_000_000:
+        raise HTTPException(status_code=400, detail="Enter a valid payment amount in BDT")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,50}", transaction_id):
+        raise HTTPException(status_code=400, detail="Enter a valid Transaction ID")
+    with db() as conn:
+        duplicate = conn.execute(
+            "SELECT id FROM customer_payments WHERE method=? AND transaction_id=?",
+            (method, transaction_id),
+        ).fetchone()
+        if duplicate:
+            raise HTTPException(status_code=409, detail="This Transaction ID has already been submitted")
+        try:
+            cur = conn.execute(
+                """INSERT INTO customer_payments
+                   (customer_id,method,amount_bdt,transaction_id,status,created_at)
+                   VALUES(?,?,?,?, 'pending', ?) RETURNING id""",
+                (customer["id"], method, amount, transaction_id, now_iso()),
+            )
+            payment_id = cur.fetchone()["id"]
+        except DB_INTEGRITY_ERRORS:
+            raise HTTPException(status_code=409, detail="This Transaction ID has already been submitted")
+    return {
+        "ok": True,
+        "payment_id": payment_id,
+        "status": "pending",
+        "message": "Payment submitted. Your subscription starts only after admin verification.",
+    }
+
+
+@app.post("/api/customer/playlist-link")
+def customer_create_playlist_link(request: Request, customer=Depends(require_customer)):
+    if not customer_is_active(customer):
+        raise HTTPException(status_code=403, detail="Your subscription is not active")
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    with db() as conn:
+        conn.execute(
+            """INSERT INTO customer_playlist_tokens
+               (customer_id,token_hash,created_at,expires_at)
+               VALUES(?,?,?,?)""",
+            (customer["id"], token_hash, now_iso(), customer["subscription_expires_at"]),
+        )
+    return {
+        "ok": True,
+        "playlist_url": f"/c/{raw_token}.m3u",
+        "expires_at": customer["subscription_expires_at"],
+        "note": "Keep this private playlist link secret. It works only while the subscription is active.",
+    }
+
+
+@app.get("/c/{token}.m3u")
+def customer_private_playlist(token: str):
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    with db() as conn:
+        row = conn.execute(
+            """SELECT t.*,c.subscription_expires_at
+               FROM customer_playlist_tokens t
+               JOIN customers c ON c.id=t.customer_id
+               WHERE t.token_hash=?""",
+            (token_hash,),
+        ).fetchone()
+        if not row or row["revoked_at"]:
+            raise HTTPException(status_code=404, detail="Playlist link not found")
+        if row["expires_at"] <= now_iso() or row["subscription_expires_at"] <= now_iso():
+            raise HTTPException(status_code=410, detail="Subscription or playlist link expired")
+        content = build_m3u(conn)
+    return PlainTextResponse(
+        content,
+        media_type="audio/x-mpegurl",
+        headers={"Cache-Control": "private, no-store", "Content-Disposition": 'inline; filename="customer-iptv.m3u"'},
+    )
+
+
+@app.get("/api/admin/customer-payments")
+def admin_customer_payments(status: str = "pending", _=Depends(require_admin)):
+    if status not in ("pending", "approved", "rejected", "all"):
+        raise HTTPException(status_code=400, detail="Invalid payment status")
+    sql = """SELECT p.*,c.name AS customer_name,c.phone AS customer_phone
+             FROM customer_payments p JOIN customers c ON c.id=p.customer_id"""
+    args = []
+    if status != "all":
+        sql += " WHERE p.status=?"
+        args.append(status)
+    sql += " ORDER BY p.id DESC"
+    with db() as conn:
+        return [dict(row) for row in conn.execute(sql, args).fetchall()]
+
+
+@app.post("/api/admin/customer-payments/{payment_id}/decision")
+async def admin_review_customer_payment(
+    payment_id: int, request: Request, _=Depends(require_admin)
+):
+    data = await request.json()
+    decision = str(data.get("decision", "")).strip().lower()
+    note = str(data.get("note", "")).strip()[:500]
+    if decision not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Decision must be approve or reject")
+    with db() as conn:
+        payment = conn.execute(
+            "SELECT * FROM customer_payments WHERE id=?", (payment_id,)
+        ).fetchone()
+        if not payment:
+            raise HTTPException(status_code=404, detail="Payment not found")
+        if payment["status"] != "pending":
+            raise HTTPException(status_code=409, detail="This payment has already been reviewed")
+        if decision == "approve":
+            customer = conn.execute(
+                "SELECT * FROM customers WHERE id=?", (payment["customer_id"],)
+            ).fetchone()
+            start = datetime.now(timezone.utc)
+            old_expiry = str(customer["subscription_expires_at"] or "")
+            if old_expiry:
+                try:
+                    parsed_expiry = datetime.fromisoformat(old_expiry.replace("Z", "+00:00"))
+                    if parsed_expiry > start:
+                        start = parsed_expiry
+                except ValueError:
+                    pass
+            new_expiry = (start + timedelta(days=30)).isoformat()
+            conn.execute(
+                "UPDATE customers SET subscription_expires_at=? WHERE id=?",
+                (new_expiry, payment["customer_id"]),
+            )
+            new_status = "approved"
+        else:
+            new_expiry = ""
+            new_status = "rejected"
+        updated = conn.execute(
+            """UPDATE customer_payments
+               SET status=?,admin_note=?,reviewed_at=? WHERE id=? AND status='pending'""",
+            (new_status, note, now_iso(), payment_id),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(status_code=409, detail="This payment has already been reviewed")
+    return {"ok": True, "status": new_status, "subscription_expires_at": new_expiry}
+
+
+@app.get("/customer", response_class=HTMLResponse)
+def customer_portal():
+    return HTMLResponse(r"""
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My IPTV Customer Portal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:16px Arial,sans-serif}
+main{max-width:620px;margin:28px auto;padding:18px}.card{background:#151e32;border:1px solid #303b55;border-radius:18px;padding:20px;margin:14px 0}
+h1{font-size:27px}h2{font-size:20px}input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:10px;border:1px solid #394660;background:#0f1729;color:#fff;font-size:16px}
+button{background:#8982f7;border:0;font-weight:bold;color:#fff}button.secondary{background:#26334d}small,.muted{color:#aab6ce}.hidden{display:none}.row{display:flex;gap:8px}.row button{flex:1}
+.status{padding:10px;border-radius:10px;background:#202d45;margin:8px 0;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>My IPTV</h1><p class="muted">Customer registration, monthly subscription and payment portal</p>
+<section id="auth" class="card">
+<div class="row"><button class="secondary" onclick="showAuth('login')">Login</button><button onclick="showAuth('register')">Register</button></div>
+<form id="loginForm"><h2>Customer Login</h2><input name="phone" placeholder="Phone number" required><input name="password" type="password" placeholder="Password" required><button>Login</button></form>
+<form id="registerForm" class="hidden"><h2>Create Account</h2><input name="name" placeholder="Full name" required><input name="phone" placeholder="Phone number" required><input name="email" type="email" placeholder="Email (optional)"><input name="password" type="password" minlength="8" placeholder="Password (at least 8 characters)" required><button>Create account</button></form>
+</section>
+<section id="account" class="hidden">
+<div class="card"><h2>My Account</h2><div id="customerInfo" class="status"></div><button class="secondary" onclick="makePlaylist()">Generate private M3U link</button><div id="playlist" class="status hidden"></div><button class="secondary" onclick="logout()">Logout</button></div>
+<div class="card"><h2>Submit Monthly Payment</h2><p class="muted">Send payment to your IPTV business bKash or Nagad merchant/personal number, then submit the correct transaction details below. Admin verification is required.</p>
+<form id="paymentForm"><select name="method" required><option value="">Choose payment method</option><option value="bkash">bKash</option><option value="nagad">Nagad</option></select><input name="amount_bdt" type="number" min="1" placeholder="Amount (BDT)" required><input name="transaction_id" placeholder="Transaction ID" required><button>Submit payment for verification</button></form></div>
+<div class="card"><h2>Payment History</h2><div id="history" class="muted">Loading…</div></div>
+</section><p id="message" class="status hidden"></p>
+</main><script>
+const $=s=>document.querySelector(s);
+function msg(t){$('#message').textContent=t;$('#message').classList.remove('hidden')}
+function showAuth(which){$('#loginForm').classList.toggle('hidden',which!=='login');$('#registerForm').classList.toggle('hidden',which!=='register')}
+async function api(url,opts={}){const r=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})},...opts});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||'Request failed');return d}
+async function formSubmit(form,url){const obj=Object.fromEntries(new FormData(form).entries());return api(url,{method:'POST',body:JSON.stringify(obj)})}
+$('#loginForm').onsubmit=async e=>{e.preventDefault();try{await formSubmit(e.target,'/api/customer/login');await loadAccount()}catch(x){msg(x.message)}};
+$('#registerForm').onsubmit=async e=>{e.preventDefault();try{await formSubmit(e.target,'/api/customer/register');await loadAccount()}catch(x){msg(x.message)}};
+$('#paymentForm').onsubmit=async e=>{e.preventDefault();try{const d=await formSubmit(e.target,'/api/customer/payments');msg(d.message);e.target.reset();await loadHistory()}catch(x){msg(x.message)}};
+async function loadHistory(){const rows=await api('/api/customer/payments');$('#history').innerHTML=rows.length?rows.map(p=>`<div class="status">${p.method.toUpperCase()} · ৳${p.amount_bdt} · ${p.transaction_id}<br>Status: ${p.status}<br><small>${p.created_at}</small></div>`).join(''):'No payments submitted yet.'}
+async function loadAccount(){try{const c=await api('/api/customer/me');$('#auth').classList.add('hidden');$('#account').classList.remove('hidden');$('#customerInfo').textContent=`${c.name} · ${c.phone} · Subscription: ${c.subscription_active?'Active':'Inactive'} · Expires: ${c.subscription_expires_at||'Not active'}`;await loadHistory()}catch{$('#auth').classList.remove('hidden');$('#account').classList.add('hidden')}}
+async function makePlaylist(){try{const d=await api('/api/customer/playlist-link',{method:'POST'});$('#playlist').textContent=location.origin+d.playlist_url+' (valid until '+d.expires_at+')';$('#playlist').classList.remove('hidden')}catch(x){msg(x.message)}}
+async function logout(){await api('/api/customer/logout',{method:'POST'});location.reload()}
+loadAccount();
+</script></body></html>
+""")
